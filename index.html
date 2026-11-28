@@ -1,0 +1,1679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-title" content="Collection Forge">
+<title>Collection Forge — MTG Enricher v6.1</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #c4a93e;
+    --gold-dim: #c4a93e55;
+    --bg: #0d0d1a;
+    --bg2: #111122;
+    --bg3: #1a1a2e;
+    --text: #d4cfc4;
+    --dim: #666;
+    --font-title: 'Cinzel', 'Palatino Linotype', serif;
+    --font-body: 'JetBrains Mono', 'Fira Code', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh; background: var(--bg);
+    font-family: var(--font-body); color: var(--text);
+  }
+  header {
+    background: linear-gradient(180deg, var(--bg3) 0%, var(--bg) 100%);
+    border-bottom: 1px solid var(--gold-dim);
+    padding: 28px 0 20px; text-align: center;
+  }
+  header h1 {
+    font-family: var(--font-title); font-size: 28px; font-weight: 900;
+    color: var(--gold); letter-spacing: 0.1em; text-transform: uppercase;
+    text-shadow: 0 0 30px #c4a93e33;
+  }
+  header p { font-size: 12px; color: var(--dim); margin-top: 6px; letter-spacing: 0.15em; text-transform: uppercase; }
+  .container { max-width: 900px; margin: 0 auto; padding: 24px 20px; }
+
+  /* DROP ZONE */
+  #dropZone {
+    border: 2px dashed #333; border-radius: 12px; padding: 60px 40px;
+    text-align: center; cursor: pointer; transition: all 0.3s ease;
+    background: #ffffff03;
+  }
+  #dropZone.dragover { border-color: var(--gold); background: #c4a93e0a; }
+  #dropZone .icon { font-size: 48px; margin-bottom: 16px; opacity: 0.6; }
+  #dropZone .title { font-family: var(--font-title); font-size: 18px; color: var(--gold); margin-bottom: 8px; }
+  #dropZone .sub { font-size: 12px; color: var(--dim); }
+
+  /* ERROR + WARNING */
+  .error-box {
+    background: #3a1515; border: 1px solid #d32020; border-radius: 8px;
+    padding: 14px 18px; margin-top: 16px; font-size: 13px; color: #ff8a8a;
+  }
+  .warn-box {
+    background: #3a2f15; border: 1px solid #c4a93e; border-radius: 8px;
+    padding: 14px 18px; margin-top: 16px; font-size: 13px; color: #e8d68a;
+  }
+
+  /* PROGRESS */
+  #progressPanel {
+    background: var(--bg2); border: 1px solid #c4a93e22; border-radius: 12px;
+    padding: 30px; margin-top: 20px; text-align: center; display: none;
+  }
+  #progressPanel .stage-label {
+    font-family: var(--font-title); font-size: 16px; color: var(--gold); margin-bottom: 16px;
+  }
+  .progress-track {
+    background: var(--bg3); border-radius: 6px; height: 16px; overflow: hidden;
+    border: 1px solid #333; max-width: 500px; margin: 0 auto;
+  }
+  .progress-fill {
+    height: 100%; border-radius: 6px; transition: width 0.4s ease;
+    background: linear-gradient(90deg, var(--gold), #d4b94e); width: 0%;
+  }
+  .progress-stats {
+    display: flex; justify-content: space-between; max-width: 500px;
+    margin: 8px auto 0; font-size: 12px; color: #888;
+  }
+
+  /* LOG */
+  #logPanel { margin-top: 16px; }
+  #logToggle {
+    background: transparent; border: none; color: var(--dim); font-size: 11px;
+    cursor: pointer; font-family: var(--font-body); margin-bottom: 4px; padding: 0;
+  }
+  #logBox {
+    background: #0a0a14; border: 1px solid #222; border-radius: 8px;
+    padding: 12px 14px; max-height: 220px; overflow-y: auto;
+    font-size: 11px; line-height: 1.6; color: #8a8a6a; font-family: monospace;
+  }
+  #logBox .log-ok { color: #6a9a6a; }
+  #logBox .log-warn { color: #c4a93e; }
+  #logBox .log-err { color: #d35722; }
+
+  /* RESULTS */
+  #resultsPanel { display: none; }
+  .toolbar {
+    display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 24px;
+    align-items: center; justify-content: space-between;
+  }
+  .toolbar-left { display: flex; gap: 10px; flex-wrap: wrap; }
+  .toolbar-right { display: flex; gap: 8px; }
+  .btn {
+    border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer;
+    font-size: 13px; font-weight: 700; font-family: var(--font-body); letter-spacing: 0.03em;
+  }
+  .btn-gold { background: var(--gold); color: #000; }
+  .btn-blue { background: #0e68ab; color: #fff; }
+  .btn-ghost {
+    background: transparent; border: 1px solid #444; color: #888;
+    padding: 8px 16px; font-size: 12px;
+  }
+
+  /* STAT CARDS */
+  .stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
+  .stat-card {
+    background: var(--bg2); border: 1px solid #ffffff0a; border-radius: 10px;
+    padding: 18px 16px; text-align: center;
+  }
+  .stat-card.accent { border-color: #c4a93e33; }
+  .stat-card.success { border-color: #6a9a6a55; }
+  .stat-card.warning { border-color: #d3572255; }
+  .stat-card .val {
+    font-size: 22px; font-weight: 700; color: #e8e0d0; font-family: var(--font-body);
+  }
+  .stat-card.accent .val { color: var(--gold); }
+  .stat-card.success .val { color: #8ac48a; }
+  .stat-card.warning .val { color: #e87a4a; }
+  .stat-card .lbl {
+    font-size: 10px; color: var(--dim); margin-top: 6px;
+    text-transform: uppercase; letter-spacing: 0.12em;
+  }
+
+  /* TABS */
+  .tab-bar { display: flex; gap: 0; margin-bottom: 20px; border-bottom: 1px solid #333; flex-wrap: wrap; }
+  .tab-btn {
+    background: transparent; border: none; border-bottom: 2px solid transparent;
+    color: var(--dim); padding: 10px 18px; cursor: pointer; font-size: 12px;
+    text-transform: uppercase; letter-spacing: 0.1em; font-family: var(--font-body);
+    font-weight: 400; transition: all 0.2s;
+  }
+  .tab-btn.active { border-bottom-color: var(--gold); color: var(--gold); font-weight: 700; }
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  .section-title {
+    font-family: var(--font-title); font-size: 14px; color: var(--gold);
+    margin-bottom: 16px; letter-spacing: 0.08em; text-transform: uppercase;
+    border-bottom: 1px solid #c4a93e22; padding-bottom: 8px;
+  }
+
+  /* BAR CHART ROWS */
+  .bar-row { margin-bottom: 8px; max-width: 400px; }
+  .bar-header { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .bar-label { color: #ccc; font-size: 13px; text-transform: capitalize; }
+  .bar-value { color: var(--gold); font-family: monospace; font-size: 12px; }
+  .bar-track { background: var(--bg3); border-radius: 4px; height: 8px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width 0.5s; }
+  .bar-fill.gold { background: linear-gradient(90deg, #c4a93e88, var(--gold)); }
+  .bar-fill.blue { background: linear-gradient(90deg, #0e68ab88, #0e68ab); }
+
+  /* TOP CARDS */
+  .card-row {
+    display: grid; grid-template-columns: 28px 1fr auto auto auto;
+    gap: 12px; align-items: center; padding: 10px 12px; border-radius: 4px;
+  }
+  .card-row:nth-child(odd) { background: #ffffff03; }
+  .card-rank { color: #555; font-size: 12px; text-align: right; }
+  .card-name { color: #e8e0d0; font-size: 13px; font-weight: 600; }
+  .card-foil { color: var(--gold); font-size: 10px; margin-left: 6px; }
+  .card-set { font-size: 11px; color: var(--dim); margin-top: 2px; }
+  .card-price {
+    color: var(--gold); font-weight: 700; font-family: monospace;
+    font-size: 14px; text-align: right; min-width: 65px;
+  }
+  .card-rarity {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; font-family: monospace;
+  }
+
+  /* MANA SYMBOL */
+  .mana-sym {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; border-radius: 50%; font-size: 11px;
+    font-weight: 800; margin-right: 3px; border: 1.5px solid #0004;
+    font-family: monospace;
+  }
+
+  /* PIE + LEGEND */
+  .pie-area { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  .legend-row { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 4px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #fff3; }
+  .legend-label { color: #ccc; min-width: 70px; }
+  .legend-val { color: var(--gold); font-weight: 700; font-family: monospace; }
+
+  .rarity-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .rarity-dot { width: 10px; height: 10px; border-radius: 2px; }
+  .rarity-label { flex: 1; color: #aaa; font-size: 13px; text-transform: capitalize; }
+  .rarity-count { color: var(--gold); font-weight: 700; font-family: monospace; font-size: 13px; }
+
+  /* FAILED CARDS LIST */
+  .failed-list {
+    background: var(--bg2); border: 1px solid #d3572244; border-radius: 8px;
+    padding: 12px 14px; margin-top: 12px; max-height: 300px; overflow-y: auto;
+    font-size: 12px;
+  }
+  .failed-list .fail-row {
+    padding: 4px 0; border-bottom: 1px solid #ffffff08; color: #aaa;
+    font-family: monospace;
+  }
+  .failed-list .fail-row:last-child { border-bottom: none; }
+
+  /* v6.1: iOS / phone support */
+  #nojsBanner {
+    background: #3a1515; border-bottom: 1px solid #d32020; color: #ffb0b0;
+    padding: 14px 18px; font-size: 13px; line-height: 1.5; text-align: center;
+  }
+  #nojsBanner b { color: #fff; }
+  .vh-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip: rect(0 0 0 0); pointer-events: none; }
+  #dropZone { display: block; -webkit-tap-highlight-color: transparent; }
+  #dropZone:focus-within { border-color: var(--gold); }
+  #dropZone .tap-btn {
+    display: inline-block; margin-top: 14px; padding: 12px 22px; min-height: 44px;
+    border-radius: 8px; background: var(--gold); color: #000; font-weight: 700; font-size: 14px;
+  }
+  .opt-input {
+    width: 100%; margin-top: 4px; padding: 8px 10px; background: #0f0f1c; border: 1px solid #333;
+    border-radius: 4px; color: #eee; font-family: monospace; font-size: 16px;
+  }
+  .opt-check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .opt-check input { width: 20px; height: 20px; flex: none; margin-top: -2px; accent-color: var(--gold); }
+  .save-row {
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    margin: -12px 0 20px; font-size: 12px; color: var(--dim);
+  }
+  .seg { display: inline-flex; border: 1px solid #444; border-radius: 6px; overflow: hidden; }
+  .seg button {
+    background: transparent; border: 0; color: #999; padding: 8px 12px; min-height: 36px;
+    font: 600 12px var(--font-body); cursor: pointer;
+  }
+  .seg button + button { border-left: 1px solid #444; }
+  .seg button.on { background: #c4a93e22; color: var(--gold); }
+  .save-note { flex-basis: 100%; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+    background: #1e1e33; border: 1px solid var(--gold-dim); color: var(--text); padding: 10px 16px;
+    border-radius: 8px; font-size: 13px; max-width: calc(100vw - 32px); z-index: 20; display: none;
+  }
+  .stay-note { font-size: 12px; color: #a89c6a; margin-top: 14px; }
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+
+  @media (max-width: 640px) {
+    header { padding: 20px 12px 14px; }
+    header h1 { font-size: 20px; letter-spacing: 0.06em; }
+    header p { font-size: 10px; letter-spacing: 0.1em; }
+    .container { padding: 16px 14px 40px; }
+    #dropZone { padding: 36px 18px; }
+    .stat-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stat-card { padding: 14px 10px; }
+    .stat-card .val { font-size: 19px; }
+    .summary-grid { grid-template-columns: 1fr; }
+    .toolbar { flex-direction: column; align-items: stretch; gap: 10px; }
+    .toolbar-left, .toolbar-right { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    .toolbar-right { grid-template-columns: 1fr 1fr; }
+    .btn { min-height: 46px; font-size: 14px; }
+    .btn-ghost { min-height: 40px; }
+    .save-row { margin-top: 0; }
+    .tab-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    .tab-btn { flex: none; padding: 12px 14px; }
+    .card-row {
+      grid-template-columns: 24px minmax(0, 1fr) auto;
+      grid-template-areas: "rank info price" ". mana rarity";
+      gap: 4px 10px; padding: 10px 6px;
+    }
+    .card-row .card-rank { grid-area: rank; }
+    .card-row .card-info { grid-area: info; min-width: 0; }
+    .card-row .card-mana { grid-area: mana; }
+    .card-row .card-rarity { grid-area: rarity; text-align: right; }
+    .card-row .card-price { grid-area: price; }
+    .card-name { overflow-wrap: anywhere; }
+    .mana-sym { width: 18px; height: 18px; font-size: 9px; }
+    .bar-row { max-width: none; }
+    .progress-stats { flex-wrap: wrap; gap: 4px 10px; justify-content: center; }
+    #progressPanel { padding: 22px 14px; }
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.2; transform: scale(0.8); }
+    50% { opacity: 1; transform: scale(1.2); }
+  }
+  .dot-loader span {
+    display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--gold); margin: 0 4px; opacity: 0.4;
+  }
+  .dot-loader span:nth-child(1) { animation: pulse 1.2s ease-in-out 0s infinite; }
+  .dot-loader span:nth-child(2) { animation: pulse 1.2s ease-in-out 0.2s infinite; }
+  .dot-loader span:nth-child(3) { animation: pulse 1.2s ease-in-out 0.4s infinite; }
+</style>
+</head>
+<body>
+
+<!-- v6.1: visible only when JavaScript isn't running (e.g. iPhone Files / Quick Look preview). The script removes it. -->
+<div id="nojsBanner">
+  <b>The tool isn't running.</b> JavaScript is off in this view. On iPhone, tapping an .html file in the Files app opens a preview that can't run it &mdash;
+  open the tool from its web address in Safari instead. On a computer, open the file in Chrome, Edge or Safari.
+</div>
+
+<header>
+  <h1>&#9876; Collection Forge v6.1 &#9876;</h1>
+  <p>ManaBox &#8594; Scryfall Enrichment Engine &#8226; Batch Mode</p>
+</header>
+
+<div class="container">
+  <!-- DROP ZONE (v6.1: a label wrapping a visually hidden input — the pattern iOS Safari reliably opens) -->
+  <label id="dropZone" for="fileInput">
+    <div class="icon">&#128220;</div>
+    <p class="title" id="dzTitle">Drop your ManaBox CSV here</p>
+    <p class="sub" id="dzSub">or click to browse for the file</p>
+    <span class="tap-btn" id="dzBtn" style="display:none">Choose CSV</span>
+    <input type="file" id="fileInput" class="vh-input" accept=".csv,text/csv,text/comma-separated-values,application/csv,application/vnd.ms-excel,text/plain">
+  </label>
+  <div id="optionsRow" style="margin:12px 0 18px;font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:10px">
+    <label>Free (dismantled) deck binders — comma-separated. Cards in any other <em>deck</em> binder are marked locked:
+      <input id="freeBinders" class="opt-input" type="text" value="Szarel" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </label>
+    <label class="opt-check"><input type="checkbox" id="optTagger" checked><span>Deep pass: Scryfall Tagger community tags (~60 extra requests, adds <code>scryfall_tags</code>)</span></label>
+  </div>
+
+  <!-- ERROR -->
+  <div id="errorBox" class="error-box" style="display:none"></div>
+  <div id="warnBox" class="warn-box" style="display:none"></div>
+
+  <!-- PROGRESS -->
+  <div id="progressPanel">
+    <p class="stage-label" id="stageLabel">Parsing CSV...</p>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="progress-stats">
+      <span id="batchStat"></span>
+      <span id="cardStat"></span>
+      <span id="pctStat"></span>
+    </div>
+    <div class="dot-loader" id="dotLoader" style="margin-top:16px">
+      <span></span><span></span><span></span>
+    </div>
+    <p class="stay-note" id="stayNote" style="display:none">Keep this page open and the screen on until it finishes &mdash; switching apps or locking the phone can pause the run.</p>
+  </div>
+
+  <!-- LOG -->
+  <div id="logPanel" style="display:none">
+    <button id="logToggle" onclick="toggleLog()">&#9662; Hide Log</button>
+    <div id="logBox"></div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="resultsPanel">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <button class="btn btn-gold" onclick="downloadFull()">&#8595; Full Collection CSV</button>
+        <button class="btn btn-blue" onclick="downloadAI()">&#8595; AI Deckbuilding CSV</button>
+        <button class="btn btn-ghost" onclick="downloadFailedList()" id="btnFailedList" style="display:none">&#8595; Failed Cards</button>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn btn-ghost" onclick="toggleLog()" id="logToggle2">Show Log</button>
+        <button class="btn btn-ghost" onclick="resetApp()">&#8635; New File</button>
+      </div>
+    </div>
+
+    <!-- v6.1: how the buttons above save the file -->
+    <div class="save-row" id="saveRow">
+      <span>Save with:</span>
+      <div class="seg" id="saveSeg">
+        <button type="button" data-mode="share" id="segShare">Share sheet</button>
+        <button type="button" data-mode="download">Download</button>
+        <button type="button" data-mode="copy">Copy text</button>
+      </div>
+      <span class="save-note" id="saveNote"></span>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat-card"><div class="val" id="statUnique">0</div><div class="lbl">Unique Cards</div></div>
+      <div class="stat-card"><div class="val" id="statTotal">0</div><div class="lbl">Total Cards</div></div>
+      <div class="stat-card accent"><div class="val" id="statValue">$0</div><div class="lbl">Est. Value</div></div>
+      <div class="stat-card success" id="statEnrichCard"><div class="val" id="statEnrich">100%</div><div class="lbl">Enrichment</div></div>
+    </div>
+
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="switchTab('summary')">Summary</button>
+      <button class="tab-btn" onclick="switchTab('topCards')">Top Cards</button>
+      <button class="tab-btn" onclick="switchTab('formats')">Formats</button>
+      <button class="tab-btn" onclick="switchTab('types')">Types</button>
+    </div>
+
+    <div class="tab-content active" id="tab-summary">
+      <div class="summary-grid">
+        <div>
+          <div class="section-title">Color Distribution</div>
+          <div class="pie-area" id="colorPie"></div>
+        </div>
+        <div>
+          <div class="section-title">Rarity Breakdown</div>
+          <div id="rarityList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tab-content" id="tab-topCards">
+      <div class="section-title">Most Valuable Cards</div>
+      <div id="topCardsList"></div>
+    </div>
+
+    <div class="tab-content" id="tab-formats">
+      <div class="section-title">Format Legality</div>
+      <div id="formatsList"></div>
+    </div>
+
+    <div class="tab-content" id="tab-types">
+      <div class="section-title">Card Type Distribution</div>
+      <div id="typesList"></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// v6.1: JavaScript is running — drop the "not running" banner first thing.
+(function(){ var b = document.getElementById('nojsBanner'); if (b) b.parentNode.removeChild(b); })();
+
+// ─── v6.1: PAPAPARSE FALLBACK ─────────────────────────────────
+// If the PapaParse CDN didn't load (offline, blocked, embedded frame), use a
+// small built-in parser/unparser with the same parse()/unparse() calls used below.
+if (typeof window.Papa === 'undefined') {
+  window.Papa = {
+    _builtin: true,
+    parse(text, opts) {
+      text = String(text || '');
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      const rows = []; let row = [], f = '', q = false;
+      for (let i = 0, n = text.length; i < n; i++) {
+        const c = text[i];
+        if (q) {
+          if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+          else f += c;
+        } else if (c === '"') q = true;
+        else if (c === ',') { row.push(f); f = ''; }
+        else if (c === '\n' || c === '\r') {
+          if (c === '\r' && text[i + 1] === '\n') i++;
+          row.push(f); f = ''; rows.push(row); row = [];
+        } else f += c;
+      }
+      if (f !== '' || row.length) { row.push(f); rows.push(row); }
+      const keep = (opts && opts.skipEmptyLines) ? rows.filter(r => !(r.length === 1 && r[0] === '')) : rows;
+      if (!(opts && opts.header)) return { data: keep, errors: [], meta: { fields: [] } };
+      const fields = keep.shift() || [];
+      const errors = [];
+      const data = keep.map((r, ri) => {
+        if (r.length !== fields.length) errors.push({ row: ri, code: r.length < fields.length ? 'TooFewFields' : 'TooManyFields' });
+        const o = {}; fields.forEach((h, j) => { o[h] = j < r.length ? r[j] : ''; }); return o;
+      });
+      return { data, errors, meta: { fields } };
+    },
+    unparse(rows, opts) {
+      const cols = (opts && opts.columns) || (rows[0] ? Object.keys(rows[0]) : []);
+      const cell = v => {
+        if (v === null || v === undefined) return '';
+        const s = String(v);
+        // Same rule as PapaParse: quote on comma, quote, CR/LF, BOM, or a leading/trailing space.
+        return /[",\r\n﻿]/.test(s) || s[0] === ' ' || s[s.length - 1] === ' ' ? '"' + s.replace(/"/g, '""') + '"' : s;
+      };
+      return [cols.map(cell).join(',')].concat(rows.map(r => cols.map(c => cell(r[c])).join(','))).join('\r\n');
+    }
+  };
+}
+
+// ─── v6.1: DEVICE / SAVE SUPPORT ──────────────────────────────
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_TOUCH = IS_IOS || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const CAN_SHARE_FILES = (() => {
+  try { return !!(navigator.canShare && navigator.share && navigator.canShare({ files: [new File(['x'], 'x.csv', { type: 'text/csv' })] })); }
+  catch (e) { return false; }
+})();
+const LS_KEY = 'collectionForge.v6';
+function lsGet() { try { return JSON.parse(localStorage.getItem(LS_KEY)) || {}; } catch (e) { return {}; } }
+function lsSet(patch) { try { localStorage.setItem(LS_KEY, JSON.stringify(Object.assign(lsGet(), patch))); } catch (e) {} }
+let saveMode = 'download';
+const csvCache = {};   // filename -> CSV text, built right after a run so Share fires instantly on tap
+
+// ─── STATE ────────────────────────────────────────────────────
+let enrichedData = null;
+let failedCards = [];
+let logVisible = true;
+
+const MANA_BG = { W:"#f9faf4",U:"#0e68ab",B:"#150b00",R:"#d3202a",G:"#00733e",C:"#ccc2c0" };
+const MANA_FG = { W:"#333",U:"#fff",B:"#fff",R:"#fff",G:"#fff",C:"#333" };
+const RARITY_COL = { common:"#888",uncommon:"#8a9a9a",rare:"#c4a93e",mythic:"#d35722",special:"#8b5cf6" };
+const PIE_COLORS = { W:"#f5f0d0",U:"#0e68ab",B:"#3b2a1a",R:"#d3202a",G:"#00733e",C:"#9a9a9a",M:"#c4a93e" };
+const PIE_LABELS = { W:"White",U:"Blue",B:"Black",R:"Red",G:"Green",C:"Colorless",M:"Multi" };
+
+// ─── DOM HELPERS ──────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+function show(id) { $(id).style.display = 'block'; }
+function hide(id) { $(id).style.display = 'none'; }
+
+function showError(msg) { $('errorBox').textContent = msg; show('errorBox'); }
+function showWarn(msg) { $('warnBox').innerHTML = msg; show('warnBox'); }
+function clearError() { hide('errorBox'); hide('warnBox'); }
+
+function addLog(msg, level) {
+  const ts = new Date().toLocaleTimeString();
+  const box = $('logBox');
+  const line = document.createElement('div');
+  if (level) line.className = 'log-' + level;
+  line.textContent = `[${ts}] ${msg}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+  show('logPanel');
+}
+
+function toggleLog() {
+  const box = $('logBox');
+  logVisible = !logVisible;
+  box.style.display = logVisible ? '' : 'none';
+  $('logToggle').innerHTML = logVisible ? '&#9662; Hide Log' : '&#9656; Show Log';
+  if ($('logToggle2')) $('logToggle2').textContent = logVisible ? 'Hide Log' : 'Show Log';
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  $('tab-' + name).classList.add('active');
+  document.querySelectorAll('.tab-btn').forEach(el => {
+    if (el.textContent.toLowerCase().replace(/\s/g,'') === name.toLowerCase()) el.classList.add('active');
+  });
+}
+
+// ─── FILE READING ─────────────────────────────────────────────
+function readFile(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(new Error("Failed to read file"));
+    r.readAsText(file);
+  });
+}
+
+// ─── SCRYFALL FETCH ENGINE (v5: batch-first, sequential fallback) ──
+const SCRYFALL_CARD = "https://api.scryfall.com/cards/";
+const SCRYFALL_NAMED = "https://api.scryfall.com/cards/named";
+const SCRYFALL_COLLECTION = "https://api.scryfall.com/cards/collection";
+const BATCH_SIZE = 75;         // Scryfall /cards/collection hard limit
+const REQUEST_DELAY = 150;     // Scryfall asks 50-100ms; 150 = ~6.6 req/sec, safe
+const MAX_ATTEMPTS_ID = 10;    // per-card retry attempts for ID lookup
+const MAX_ATTEMPTS_NAME = 6;   // per-card retry attempts for name fallback
+const MAX_ATTEMPTS_BATCH = 5;  // per-batch retry attempts before falling back to sequential
+
+// Fetch a batch of up to 75 Scryfall IDs via the official collection endpoint.
+// Returns { ok, notFound: [ids], failed: bool } — on failure the whole batch
+// falls through to the sequential engine, so nothing is ever lost.
+async function fetchBatch(ids, results) {
+  const notFound = [];
+  for (let attempt = 0; attempt < MAX_ATTEMPTS_BATCH; attempt++) {
+    try {
+      await sleep(REQUEST_DELAY);
+      const resp = await fetch(SCRYFALL_COLLECTION, {
+        method: "POST",
+        headers: { "Accept": "application/json", "Content-Type": "application/json" },
+        mode: "cors",
+        cache: "no-store",
+        body: JSON.stringify({ identifiers: ids.map(id => ({ id })) })
+      });
+
+      if (resp.ok) {
+        const json = await resp.json();
+        (json.data || []).forEach(card => {
+          if (card && card.id) results[card.id] = card;
+        });
+        (json.not_found || []).forEach(nf => {
+          if (nf && nf.id) notFound.push(nf.id);
+        });
+        // Batch responses key by canonical Scryfall ID; if a requested ID was an
+        // alias, map any still-unmatched requested IDs into notFound for fallback.
+        ids.forEach(id => {
+          if (!results[id] && !notFound.includes(id)) notFound.push(id);
+        });
+        return { ok: true, notFound, failed: false };
+      } else if (resp.status === 429) {
+        const wait = Math.min(3000 * (attempt + 1), 60000);
+        addLog(`  Batch rate limited — waiting ${(wait/1000).toFixed(0)}s (try ${attempt+1}/${MAX_ATTEMPTS_BATCH})`, 'warn');
+        await sleep(wait);
+      } else if (resp.status >= 500) {
+        await sleep(backoffDelay(attempt, 1500));
+      } else {
+        // 4xx (malformed etc.) — don't burn retries, hand the batch to sequential
+        addLog(`  Batch HTTP ${resp.status} — falling back to per-card fetch for this batch`, 'warn');
+        return { ok: false, notFound: [], failed: true };
+      }
+    } catch (e) {
+      await sleep(backoffDelay(attempt, 2000));
+    }
+  }
+  return { ok: false, notFound: [], failed: true };
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// Backoff helper: cap exponential at 60s so a stuck network doesn't wait 5min
+function backoffDelay(attempt, base = 1000) {
+  return Math.min(base * Math.pow(2, attempt), 60000);
+}
+
+// Fetch a single card by Scryfall ID with aggressive retry.
+// Returns { ok: true } on success, or { ok: false, reason, retryable } on failure.
+async function fetchCardById(id, results) {
+  let lastError = "";
+
+  for (let attempt = 0; attempt < MAX_ATTEMPTS_ID; attempt++) {
+    try {
+      await sleep(REQUEST_DELAY);
+      const resp = await fetch(SCRYFALL_CARD + id, {
+        method: "GET",
+        headers: { "Accept": "application/json" },
+        mode: "cors",
+        cache: "no-store"
+      });
+
+      if (resp.ok) {
+        results[id] = await resp.json();
+        return { ok: true };
+      } else if (resp.status === 429) {
+        // Rate limited — wait long and retry
+        const wait = Math.min(3000 * (attempt + 1), 60000);
+        addLog(`  Rate limited on ${id.slice(0,8)}... waiting ${(wait/1000).toFixed(0)}s (try ${attempt+1}/${MAX_ATTEMPTS_ID})`, 'warn');
+        await sleep(wait);
+      } else if (resp.status === 404) {
+        // ID genuinely doesn't exist — bail out, name fallback will try
+        return { ok: false, reason: "404 not found by ID", retryable: false };
+      } else if (resp.status >= 500) {
+        // Server error — retry with backoff
+        lastError = `HTTP ${resp.status}`;
+        await sleep(backoffDelay(attempt, 1500));
+      } else {
+        // 4xx other than 429/404 — likely permanent
+        lastError = `HTTP ${resp.status}`;
+        await sleep(backoffDelay(attempt, 1000));
+      }
+    } catch (e) {
+      lastError = e.message;
+      // Network error — these are the ones we really want to grind through
+      await sleep(backoffDelay(attempt, 2000));
+    }
+  }
+
+  return { ok: false, reason: lastError || "max retries exceeded", retryable: true };
+}
+
+// Name+set fuzzy fallback for cards whose ID lookup failed.
+async function fetchByName(ids, results, rowsById, onProgress) {
+  if (!ids.length) return [];
+  addLog(`Name fallback: trying ${ids.length} card(s) by name+set`);
+  const stillMissing = [];
+  let done = 0;
+
+  for (const id of ids) {
+    const row = rowsById[id];
+    if (!row || !row.Name) { stillMissing.push(id); done++; continue; }
+
+    let success = false;
+    const name = String(row.Name).split("//")[0].trim();  // v5.1: DFC front face only
+    const setCode = (row["Set code"] || "").toLowerCase();
+
+    for (let attempt = 0; attempt < MAX_ATTEMPTS_NAME; attempt++) {
+      try {
+        await sleep(REQUEST_DELAY);
+        const params = new URLSearchParams();
+        params.set("fuzzy", name);
+        if (setCode) params.set("set", setCode);
+        const resp = await fetch(SCRYFALL_NAMED + "?" + params.toString(), {
+          method: "GET",
+          headers: { "Accept": "application/json" },
+          mode: "cors",
+          cache: "no-store"
+        });
+
+        if (resp.ok) {
+          results[id] = await resp.json();
+          success = true;
+          break;
+        } else if (resp.status === 404 && setCode) {
+          // Retry without set constraint as second chance
+          await sleep(REQUEST_DELAY);
+          const params2 = new URLSearchParams();
+          params2.set("fuzzy", name);
+          const resp2 = await fetch(SCRYFALL_NAMED + "?" + params2.toString(), {
+            method: "GET",
+            headers: { "Accept": "application/json" },
+            mode: "cors",
+            cache: "no-store"
+          });
+          if (resp2.ok) {
+            results[id] = await resp2.json();
+            success = true;
+          }
+          break; // either we got it w/o set, or it's truly unfindable
+        } else if (resp.status === 429) {
+          await sleep(Math.min(3000 * (attempt + 1), 60000));
+        } else if (resp.status >= 500) {
+          await sleep(backoffDelay(attempt, 1500));
+        } else {
+          break; // 4xx other than 429: name+set just doesn't match anything
+        }
+      } catch (e) {
+        await sleep(backoffDelay(attempt, 2000));
+      }
+    }
+
+    if (!success) stillMissing.push(id);
+    done++;
+    if (onProgress) onProgress(done, ids.length);
+  }
+
+  addLog(`Name fallback complete: ${ids.length - stillMissing.length}/${ids.length} recovered`,
+    stillMissing.length === 0 ? 'ok' : 'warn');
+  return stillMissing;
+}
+
+// Orchestrator: preflight + sequential fetch + name fallback
+async function fetchScryfall(rows) {
+  const results = {};
+  const rowsById = {};
+  const allIds = [];
+  for (const r of rows) {
+    const id = r["Scryfall ID"];
+    if (id) {
+      allIds.push(id);
+      if (!rowsById[id]) rowsById[id] = r;
+    }
+  }
+  const unique = [...new Set(allIds)];
+  const total = unique.length;
+
+  // Preflight — verify Scryfall is reachable before kicking off a long run
+  try {
+    const ping = await fetch("https://api.scryfall.com/cards/random", {
+      method: "GET", headers: { "Accept": "application/json" }, mode: "cors", cache: "no-store"
+    });
+    if (ping.ok) addLog("Preflight: Scryfall reachable", 'ok');
+    else addLog(`Preflight: Scryfall HTTP ${ping.status}`, 'warn');
+  } catch (e) {
+    addLog(`Preflight FAILED: ${e.message}`, 'err');
+    addLog("Check: internet, VPN/firewall, ad-blockers, file:// vs http://", 'warn');
+  }
+
+  const numBatches = Math.ceil(total / BATCH_SIZE);
+  addLog(`Batch fetch: ${total} unique cards in ${numBatches} batch(es) of up to ${BATCH_SIZE}`);
+  const estSec = Math.ceil(numBatches * 0.5);
+  addLog(`Estimated time: ~${estSec < 60 ? estSec + ' sec' : Math.ceil(estSec/60) + ' min'} on healthy network`);
+
+  // PASS 1: batch lookup via /cards/collection (75 IDs per POST)
+  const sequentialQueue = [];  // IDs whose batch failed outright (network/4xx)
+  const nameFallbackQueue = []; // IDs Scryfall explicitly reported not_found
+  let fetched = 0;
+
+  for (let b = 0; b < numBatches; b++) {
+    const slice = unique.slice(b * BATCH_SIZE, (b + 1) * BATCH_SIZE);
+    const result = await fetchBatch(slice, results);
+
+    if (result.failed) {
+      // Whole batch failed — every ID gets a second chance sequentially
+      sequentialQueue.push(...slice);
+    } else {
+      fetched += slice.length - result.notFound.length;
+      nameFallbackQueue.push(...result.notFound);
+    }
+
+    // Progress: reserve last 15% for fallback passes
+    const pct = ((b + 1) / numBatches) * 85;
+    $('progressFill').style.width = pct + '%';
+    $('cardStat').textContent = `${Math.min((b + 1) * BATCH_SIZE, total)} / ${total}`;
+    $('pctStat').textContent = pct.toFixed(0) + '%';
+    $('batchStat').textContent = `Batch ${b + 1}/${numBatches} (${fetched} ok)`;
+  }
+
+  addLog(`Batch pass complete: ${fetched}/${total} fetched, ${sequentialQueue.length} queued for per-card retry, ${nameFallbackQueue.length} not found by ID`,
+    (sequentialQueue.length + nameFallbackQueue.length) === 0 ? 'ok' : 'warn');
+
+  // PASS 2: sequential per-card retry for any failed batches (the v4 engine)
+  const hardFailures = [];
+  if (sequentialQueue.length > 0) {
+    $('stageLabel').textContent = 'Per-card retry for missed batches...';
+    addLog(`Sequential retry: ${sequentialQueue.length} card(s), up to ${MAX_ATTEMPTS_ID} attempts each`);
+    for (let i = 0; i < sequentialQueue.length; i++) {
+      const id = sequentialQueue[i];
+      const result = await fetchCardById(id, results);
+      if (result.ok) {
+        fetched++;
+      } else if (result.reason && result.reason.startsWith("404")) {
+        nameFallbackQueue.push(id);
+      } else {
+        nameFallbackQueue.push(id);
+        hardFailures.push({ id, reason: result.reason });
+        addLog(`  ${id.slice(0,8)}... failed after ${MAX_ATTEMPTS_ID} retries: ${result.reason} → queued for name fallback`, 'warn');
+      }
+      const pct = 85 + ((i + 1) / sequentialQueue.length) * 5;
+      $('progressFill').style.width = pct + '%';
+      $('cardStat').textContent = `Retry: ${i + 1} / ${sequentialQueue.length}`;
+      $('pctStat').textContent = pct.toFixed(0) + '%';
+    }
+    addLog(`Sequential retry complete: ${nameFallbackQueue.length} still need name fallback`,
+      nameFallbackQueue.length === 0 ? 'ok' : 'warn');
+  }
+
+  // PASS 2: name fallback
+  let unrecoverable = [];
+  if (nameFallbackQueue.length > 0) {
+    $('stageLabel').textContent = 'Name fallback for missed cards...';
+    unrecoverable = await fetchByName(nameFallbackQueue, results, rowsById, (done, tot) => {
+      const pct = 90 + (done / tot) * 10;
+      $('progressFill').style.width = pct + '%';
+      $('cardStat').textContent = `Name fallback: ${done} / ${tot}`;
+      $('pctStat').textContent = pct.toFixed(0) + '%';
+      $('batchStat').textContent = '';
+    });
+  }
+
+  const gotCount = Object.keys(results).length;
+  if (hardFailures.length > 0) {
+    const recovered = hardFailures.filter(hf => results[hf.id]).length;
+    addLog(`${hardFailures.length} card(s) had network errors during ID lookup (${recovered} later recovered via name fallback)`, 'warn');
+  }
+  addLog(`All passes complete: ${gotCount}/${total} enriched (${unrecoverable.length} unrecoverable)`,
+    unrecoverable.length === 0 ? 'ok' : 'warn');
+
+  return { results, unrecoverable, rowsById };
+}
+
+// ─── DATA EXTRACTION ──────────────────────────────────────────
+function cleanText(t) {
+  if (!t) return "";
+  return t.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+}
+function sf(v) { if (v == null) return null; const n = parseFloat(v); return isNaN(n) ? null : n; }
+
+function extractCard(card, foil) {
+  if (!card) return null; // signal: could not enrich
+
+  const faces = card.card_faces || null;
+  const produced = (card.produced_mana || (faces ? [...new Set(faces.flatMap(f=>f.produced_mana||[]))] : [])).join("") || "";
+  const pr = card.prices || {};
+  const pU = sf(pr.usd), pF = sf(pr.usd_foil), pE = sf(pr.usd_etched);
+  const fs = String(foil||"").toLowerCase();
+  const isFoil = fs.includes("foil") && !fs.includes("normal");
+  const isEtched = fs.includes("etched");
+  // v5 fix: full fallback chain so foil-only printings (usd:null) don't show $0
+  let cv;
+  if (isEtched)      cv = pE ?? pF ?? pU ?? 0;
+  else if (isFoil)   cv = pF ?? pU ?? pE ?? 0;
+  else               cv = pU ?? pF ?? pE ?? 0;
+
+  // Front-face data (defaults from top-level)
+  let ft="", mc=card.mana_cost||"", pw=card.power||"", tg=card.toughness||"", tl=card.type_line||"";
+  let loy=card.loyalty||"", def=card.defense||"";
+
+  // Back-face data (only populated for DFCs/MDFCs/transforms/etc.)
+  let bt="", bo="", bmc="", bpw="", btg="", bloy="", bdef="";
+
+  if (card.card_faces) {
+    ft = card.card_faces.map(f => `[${f.name||""}]: ${f.oracle_text||""}`).join("\n // \n");
+    const fr = card.card_faces[0];
+    const bk = card.card_faces[1];
+    mc = mc || fr.mana_cost||"";
+    pw = pw || fr.power||"";
+    tg = tg || fr.toughness||"";
+    tl = tl || fr.type_line||"";
+    loy = loy || fr.loyalty||"";
+    def = def || fr.defense||"";
+    if (bk) {
+      bt = bk.type_line || "";
+      bo = bk.oracle_text || "";
+      bmc = bk.mana_cost || "";
+      bpw = bk.power || "";
+      btg = bk.toughness || "";
+      bloy = bk.loyalty || "";
+      bdef = bk.defense || "";
+    }
+  } else { ft = card.oracle_text || ""; }
+
+  const leg = card.legalities || {};
+
+  // v6: colors live on faces for transform/MDFC layouts — union them
+  const colorsArr = card.colors && card.colors.length ? card.colors
+    : (faces ? [...new Set(faces.flatMap(f => f.colors || []))] : []);
+  const colorsStr = colorsArr.join("") || "C";
+  const ciStr = (card.color_identity||[]).join("") || "C";
+  const colorIndicator = (card.color_indicator || (faces && faces[0].color_indicator) || []).join("");
+
+  // v6: split type line (front face)
+  const splitTypes = (typeLine) => {
+    const [lhs, rhs] = (typeLine || "").split("—").map(x => x.trim());
+    const words = (lhs || "").split(/\s+/).filter(Boolean);
+    const SUPER = new Set(["Legendary","Basic","Snow","World","Ongoing","Host","Elite","Token"]);
+    return {
+      supertypes: words.filter(w => SUPER.has(w)).join(" "),
+      card_types: words.filter(w => !SUPER.has(w)).join(" "),
+      subtypes: (rhs || "").split(/\s+/).filter(Boolean).join(" ")
+    };
+  };
+  const st = splitTypes(faces ? (faces[0].type_line || tl) : tl);
+
+  // v6: commander-pairing flags
+  const kw = card.keywords || [];
+  const oracleAll = faces ? faces.map(f=>f.oracle_text||"").join("\n") : (card.oracle_text||"");
+  const hasKw = k => kw.some(x => x.toLowerCase() === k.toLowerCase());
+  const partnerWithM = oracleAll.match(/Partner with ([^\n(]+?)(?:\s*\(|\n|$)/);
+  const flags = {
+    partner: hasKw("Partner") && !partnerWithM ? "true" : "false",
+    partner_with: partnerWithM ? partnerWithM[1].trim() : "",
+    friends_forever: hasKw("Friends forever") ? "true" : "false",
+    choose_a_background: hasKw("Choose a Background") || /Choose a Background/i.test(oracleAll) ? "true" : "false",
+    is_background: /\bBackground\b/.test(tl) ? "true" : "false",
+    doctors_companion: hasKw("Doctor's companion") ? "true" : "false",
+    companion: hasKw("Companion") ? "true" : "false"
+  };
+
+  // v6: related parts
+  const parts = card.all_parts || [];
+  const relatedTokens = parts.filter(p => p.component === "token").map(p => p.name).join("; ");
+  const meldParts = parts.filter(p => p.component === "meld_part" || p.component === "meld_result").map(p => p.name).join("; ");
+
+  // v5: commander-eligibility detection (front face rules)
+  const frontType = (card.card_faces ? (card.card_faces[0].type_line || "") : tl) || tl;
+  const frontOracle = card.card_faces ? (card.card_faces[0].oracle_text || "") : (card.oracle_text || "");
+  const canBeCommander =
+    (/legendary/i.test(frontType) && /creature/i.test(frontType)) ||
+    /can be your commander/i.test(frontOracle) ||
+    /can be your commander/i.test(ft);
+
+  // v5: front-face image URIs (DFCs keep images per face)
+  const imgs = card.image_uris || (card.card_faces && card.card_faces[0].image_uris) || {};
+
+  return {
+    oracle_id: card.oracle_id || "",
+    layout: card.layout || "",
+    mana_cost:mc, cmc:card.cmc||0, colors:colorsStr,
+    color_identity:ciStr, color_indicator:colorIndicator,
+    type_line:tl, supertypes:st.supertypes, card_types:st.card_types, subtypes:st.subtypes,
+    power:pw, toughness:tg, loyalty:loy, defense:def,
+    keywords:(card.keywords||[]).join(", "), produced_mana:produced,
+    full_oracle_text:ft, clean_oracle_text:cleanText(ft),
+    back_type_line:bt, back_oracle_text:bo, back_mana_cost:bmc,
+    back_power:bpw, back_toughness:btg, back_loyalty:bloy, back_defense:bdef,
+    market_price:cv,
+    price_usd:pU||0, price_foil:pF||0, price_etched:pE||0,
+    legal_commander:leg.commander||"not_legal", legal_standard:leg.standard||"not_legal",
+    legal_modern:leg.modern||"not_legal", legal_pioneer:leg.pioneer||"not_legal",
+    legal_pauper:leg.pauper||"not_legal", legal_legacy:leg.legacy||"not_legal",
+    legal_vintage:leg.vintage||"not_legal", legal_brawl:leg.brawl||"not_legal",
+    legal_pauper_commander:leg.paupercommander||"not_legal",
+    legal_oathbreaker:leg.oathbreaker||"not_legal", legal_predh:leg.predh||"not_legal",
+    legal_duel:leg.duel||"not_legal",
+    edhrec_rank:card.edhrec_rank||"",
+    game_changer: card.game_changer === true ? "true" : "false",
+    reserved: card.reserved === true ? "true" : "false",
+    can_be_commander: (canBeCommander || hasKw("Partner") || flags.friends_forever==="true" || flags.doctors_companion==="true") ? "true" : "false",
+    ...flags,
+    related_tokens: relatedTokens, meld_parts: meldParts,
+    function_tags: computeFunctionTags(ft, tl, st.card_types, kw, produced),
+    scryfall_tags: "",
+    is_basic_land: /^Basic/.test(tl) ? "true" : "false",
+    flavor_name: card.flavor_name || "",
+    set_type: card.set_type || "",
+    collector_number: card.collector_number || "",
+    released_at: card.released_at || "",
+    finishes: (card.finishes || []).join(", "),
+    image_small: imgs.small || "",
+    image_normal: imgs.normal || "",
+    scryfall_uri: card.scryfall_uri || ""
+  };
+}
+
+// ─── FUNCTION TAGS (heuristic, oracle text → roles) ───────────
+function computeFunctionTags(oracle, typeLine, cardTypes, keywords, produced) {
+  const o = (oracle || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ");
+  const t = typeLine || "";
+  const tags = new Set();
+  const is = re => re.test(o);
+  const isLand = /\bLand\b/.test(t), isCreature = /\bCreature\b/.test(t);
+  const kw = (keywords||[]).map(k=>k.toLowerCase());
+
+  // Mana / ramp
+  if (!isLand && (produced || is(/\badd \{|adds? (one|two|three) mana|\{T\}: Add/i))) tags.add("ramp");
+  if (is(/search your library for (a|an|up to \w+) (basic )?(land|plains|island|swamp|mountain|forest)/i)) tags.add("ramp");
+  if (is(/put (a|that|it|them|those) (land|basic)[^.]* onto the battlefield/i)) tags.add("ramp");
+  if (/\bArtifact\b/.test(t) && !isCreature && (produced || is(/\{T\}: Add/i))) tags.add("mana_rock");
+  if (isCreature && (produced || is(/\{T\}: Add/i))) tags.add("mana_dork");
+  if (is(/create (a|an|\w+) (tapped )?Treasure/i) || kw.includes("treasure")) tags.add("treasure");
+  if (is(/cost(s)? \{\d\} less to cast/i)) tags.add("cost_reduction");
+
+  // Card advantage
+  if (is(/draw (a|two|three|four|\w+|X) cards?/i) || is(/draws? (a|two|three) cards?/i)) tags.add("card_draw");
+  if (is(/(look at|reveal) the top \w+ cards?/i) || is(/exile the top card[^.]*you may (play|cast)/i)) tags.add("card_selection");
+  {
+    const m = o.match(/search your library for ([^.,;]+?)(?:,| and| with| that|\.|$)/i);
+    if (m && !/\b(basic |snow )?(land|plains|island|swamp|mountain|forest|gate)s?( card)?s?\b/i.test(m[1])) tags.add("tutor");
+  }
+  if (is(/each player (discards|shuffles)[^.]*draws? seven/i) || is(/discards? (their|your) hand[^.]*draws? (seven|that many)/i)) tags.add("wheel");
+  if (is(/(impulse|exile the top card of your library\. (you may|until))/i)) tags.add("impulse_draw");
+
+  // Interaction
+  if (is(/destroy (target|all|each|up to|any number of)/i) || is(/exile (target|all|each|up to)(?! card)/i)) tags.add("removal");
+  if (is(/deals? (\d+|X) damage to (target|any target|each|up to)/i)) { tags.add("damage"); if (is(/any target|target creature|target planeswalker/i)) tags.add("removal"); }
+  if (is(/destroy all|exile all|each (creature|nonland permanent|permanent)[^.]*(sacrifice|destroy|exile|-\d\/-\d)|all creatures get -\d\/-\d|deals? \d+ damage to each (creature|other creature)/i)) tags.add("board_wipe");
+  if (is(/counter target (spell|creature spell|noncreature spell|instant|sorcery|ability|activated|triggered)/i)) tags.add("counterspell");
+  if (is(/target (player|opponent) sacrifices|each (player|opponent) sacrifices/i)) tags.add("edict");
+  if (is(/return target (creature|nonland permanent|permanent|artifact|enchantment)[^.]* to (its|their) owner'?s? hand/i)) tags.add("bounce");
+  if (is(/(enchanted|target) creature (can't|doesn't untap|can't attack or block)/i) && /\bAura\b/.test(t)) tags.add("pacifism");
+  if (is(/exile (each|all|target) (player|opponent)'?s? graveyard|exile target card from a graveyard|graveyards? are exiled|exile all cards from all graveyards/i)) tags.add("graveyard_hate");
+  if (is(/gain (control|hexproof|indestructible|protection)/i) || kw.includes("hexproof") || kw.includes("indestructible") || kw.includes("ward")) tags.add("protection");
+  if (is(/(you|your permanents|creatures you control) have hexproof|shroud\b/i)) tags.add("protection");
+  if (is(/fog|prevent all (combat )?damage/i)) tags.add("fog");
+  if (is(/opponents? can't (cast|search|draw|gain|untap|activate)|players can't (search|cast|untap)|each opponent (can't|loses? \d+ life at)|spells cost \{\d\} more|can't be countered.*opponent/i)) tags.add("stax");
+  if (is(/can't attack you|attack you or planeswalkers you control unless/i) || is(/pay \{\d\} for each creature (it|they) control that's attacking you/i)) tags.add("pillow_fort");
+
+  // Recursion / graveyard
+  if (is(/return (target|up to \w+|all|each) (creature|permanent|artifact|enchantment|nonland)[^.]* card(s)? from (your|a|their|each) graveyard to the battlefield|put (target|a) creature card from (a|your) graveyard onto the battlefield|reanimate/i)) tags.add("reanimation");
+  if (is(/return (target|up to \w+) [^.]*card(s)? from your graveyard to your hand/i)) tags.add("recursion");
+  if (is(/from your graveyard|from a graveyard/i) && is(/cast|play/i)) tags.add("graveyard_value");
+  if (is(/(mill|put the top \w+ cards of (your|their) library into (your|their) graveyard)/i)) tags.add("self_mill");
+  if (is(/\bflashback\b|\bescape\b|\bunearth\b|\bembalm\b|\beternalize\b/i)) tags.add("recursion");
+
+  // Sac / aristocrats
+  if (is(/sacrifice (a|an|another|X|any number of) (creature|artifact|permanent|token)[^.]*:/i) || is(/, sacrifice (a|an|another) (creature|artifact|permanent|token)[^:]*:/i)) tags.add("sac_outlet");
+  if (is(/whenever (a|another|one or more) (creature|nontoken creature|creature you control)[^.]* dies/i) || is(/whenever .* dies/i)) tags.add("death_trigger");
+  if (is(/create (a|an|one|two|three|four|X|that many|\w+) [^.]*token/i)) tags.add("token_maker");
+
+  // Counters
+  if (is(/\bproliferate\b/i) || kw.includes("proliferate")) tags.add("proliferate");
+  if (is(/\+1\/\+1 counter/i)) tags.add("plus1_counters");
+  if (is(/-1\/-1 counter/i)) tags.add("minus1_counters");
+
+  // Combat / Kratos-style
+  if (is(/\bgoad\b/i) || kw.includes("goad")) tags.add("goad");
+  if (is(/must attack|attacks each combat if able|can't block/i)) tags.add("forced_combat");
+  if (is(/additional combat phase/i)) tags.add("extra_combat");
+  if (is(/deals? double (that )?damage|deals damage.*twice|double the damage|instead deals double/i)) tags.add("damage_doubler");
+  if (is(/whenever [^.]* attacks|whenever you attack/i)) tags.add("attack_trigger");
+  if (is(/deals? combat damage to a player/i)) tags.add("combat_damage_trigger");
+  if (is(/extra turn/i)) tags.add("extra_turn");
+
+  // Voltron / Jin-style
+  if (/\bEquipment\b/.test(t)) tags.add("equipment");
+  if (/\bAura\b/.test(t)) tags.add("aura");
+  if (is(/equip(ped)? creature|attach/i) && !/\bEquipment\b/.test(t)) tags.add("equipment_support");
+  if (is(/search your library for an? (equipment|aura)/i)) tags.add("tutor");
+  if (kw.includes("double strike") || kw.includes("trample") || kw.includes("lifelink") || kw.includes("vigilance")) tags.add("combat_keyword");
+  if (is(/commander deals combat damage|commander damage/i)) tags.add("voltron");
+
+  // ETB / blink / copy
+  if (is(/exile (target|another target|up to \w+) (creature|nonland permanent|permanent)[^.]*return (it|them|that card)[^.]* to the battlefield/i)) tags.add("blink");
+  if (is(/enters the battlefield|enters,|when .* enters/i)) tags.add("etb");
+  if (is(/create a (token that's a )?copy|copy (target|that) (spell|creature|permanent)|becomes a copy/i)) tags.add("copy");
+  if (is(/\bclone\b/i) || is(/enter as a copy/i)) tags.add("copy");
+
+  // Life
+  if (is(/gain (\d+|X|that much) life|lifelink/i) || kw.includes("lifelink")) tags.add("lifegain");
+  if (is(/each opponent loses (\d+|X) life|loses life|drain/i)) tags.add("drain");
+  if (is(/whenever you gain life/i)) tags.add("lifegain_payoff");
+
+  // Tribal / misc
+  if (is(/creatures you control get \+\d\/\+\d|other .* creatures you control get/i)) tags.add("anthem");
+  if (is(/cast spells? as though (it|they) had flash|have flash/i) || kw.includes("flash")) tags.add("flash");
+  if (is(/storm|whenever you cast (an? |your \w+ )?(instant|sorcery|noncreature)/i)) tags.add("spellslinger");
+  if (is(/whenever you cast (an? |your \w+ )?(creature|legendary)/i)) tags.add("creature_cast_payoff");
+  if (/\bVehicle\b/.test(t)) tags.add("vehicle");
+  if (/\bSaga\b/.test(t)) tags.add("saga");
+  if (/\bPlaneswalker\b/.test(t)) tags.add("planeswalker");
+  if (/Legendary/.test(t) && isCreature) tags.add("legendary_creature");
+  if (isLand && (produced||"").length > 1) tags.add("multicolor_land");
+  if (isLand && is(/enters tapped/i)) tags.add("tapped_land");
+  if (isLand && is(/\{T\}, sacrifice|sacrifice .*: search your library/i)) tags.add("fetch_land");
+  if (isLand && is(/becomes? a \d\/\d/i)) tags.add("man_land");
+  if (is(/you win the game|loses the game|infinite|untap (target|all|each) (permanent|creature|land|artifact)/i)) tags.add("combo_piece");
+  if (is(/untap (target|all|each|up to \w+) (permanent|creature|land|artifact)/i)) tags.add("untapper");
+  if (is(/\btutor\b/i)) tags.add("tutor");
+  if (is(/whenever an opponent casts|whenever a player casts/i)) tags.add("cast_punisher");
+  if (is(/dies, return it|persist|undying/i)) tags.add("resilient");
+
+  return [...tags].sort().join(", ");
+}
+
+// ─── SCRYFALL TAGGER DEEP PASS (oracle tags → scryfall_tags) ─────
+const OTAG_CONCEPTS = {
+  tutor: ["tutor"], counterspell: ["counterspell"], board_wipe: ["board-wipe","sweeper"],
+  sac_outlet: ["sacrifice-outlet","sac-outlet"], mana_rock: ["mana-rock"], reanimation: ["reanimate"],
+  graveyard_hate: ["graveyard-hate"], extra_turn: ["extra-turn"], wheel: ["wheel"], stax: ["stax"],
+  ramp: ["ramp"], removal: ["removal"], card_draw: ["draw"], combo_piece: ["infinite-combo-piece","combo-piece"]
+};
+async function taggerPass(enriched, setStage) {
+  const byOracle = {};
+  enriched.forEach(r => { if (r.oracle_id) (byOracle[r.oracle_id] = byOracle[r.oracle_id] || []).push(r); });
+  const names = Object.keys(OTAG_CONCEPTS);
+  let done = 0;
+  for (const concept of names) {
+    ++done;
+    setStage(`Tagger: ${concept} (${done}/${names.length})`, done - 1, names.length);
+    let resolved = null;
+    for (const slug of OTAG_CONCEPTS[concept]) {
+      let url = `https://api.scryfall.com/cards/search?q=${encodeURIComponent("otag:"+slug)}&unique=cards`;
+      let ok = false, pages = 0;
+      try {
+        while (url && pages < 12) {
+          await sleep(REQUEST_DELAY);
+          const resp = await fetch(url, { headers:{Accept:"application/json"}, mode:"cors" });
+          if (resp.status === 404) break;
+          if (resp.status === 429) { await sleep(5000); continue; }
+          if (!resp.ok) break;
+          const j = await resp.json(); ok = true; pages++;
+          (j.data||[]).forEach(c => {
+            const rows = byOracle[c.oracle_id];
+            if (rows) rows.forEach(r => {
+              const cur = r.scryfall_tags ? r.scryfall_tags.split(", ") : [];
+              if (!cur.includes(concept)) { cur.push(concept); r.scryfall_tags = cur.sort().join(", "); }
+            });
+          });
+          url = j.has_more ? j.next_page : null;
+        }
+      } catch(e) { addLog(`  Tagger ${slug}: ${e.message}`, 'warn'); }
+      if (ok) { resolved = slug; break; }
+    }
+    addLog(resolved ? `  otag:${resolved} → ${concept}` : `  ${concept}: no slug resolved, heuristic tag only`, resolved ? 'ok' : 'warn');
+  }
+}
+
+// ─── AVAILABILITY (binder → locked / free) ──────────────────────
+function freeBinderSet() {
+  return new Set(($('freeBinders') ? $('freeBinders').value : "").split(",").map(x=>x.trim().toLowerCase()).filter(Boolean));
+}
+function availabilityFor(row, freeSet) {
+  const b = row["Binder Name"] || "", bt = (row["Binder Type"] || "").toLowerCase();
+  const locked = bt === "deck" && !freeSet.has(b.toLowerCase());
+  return { available: locked ? "false" : "true", locked_in: locked ? b : "" };
+}
+
+// ─── CSV BUILD + SAVE (v6.1: share sheet / download / copy) ────
+function buildCSV(rows) {
+  // v5 fix: Papa.unparse derives columns from the FIRST row only. If row 1
+  // failed enrichment, every Scryfall column silently vanished. Build the
+  // union of keys across all rows (first-seen order) so columns are stable
+  // and failed rows just get blanks.
+  const columns = [];
+  const seen = new Set();
+  rows.forEach(r => Object.keys(r).forEach(k => {
+    if (!seen.has(k)) { seen.add(k); columns.push(k); }
+  }));
+  return Papa.unparse(rows, { columns });
+}
+
+function toast(msg, ms) {
+  const t = $('toast'); if (!t) return;
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(toast._t); toast._t = setTimeout(() => { t.style.display = 'none'; }, ms || 4500);
+}
+
+function blobDownload(csv, filename) {
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u; a.download = filename; a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  // iOS Safari asks "Download?" first and needs the blob URL alive until you answer — v6 revoked it after 3s.
+  setTimeout(() => { if (a.parentNode) a.parentNode.removeChild(a); URL.revokeObjectURL(u); }, 120000);
+  addLog("Download triggered (blob)", 'ok');
+  if (IS_IOS) toast("Tap Download if Safari asks — the file goes to Files › Downloads.");
+}
+
+function copyText(csv) {
+  const kb = (csv.length / 1024).toFixed(0);
+  const done = () => { addLog(`Copied ${kb} KB of CSV text to the clipboard`, 'ok'); toast(`Copied ${kb} KB — paste it into a chat or a .csv text file.`); };
+  const legacy = () => {
+    const ta = document.createElement('textarea');
+    ta.value = csv; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.fontSize = '16px';
+    document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, csv.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+    if (ok) done(); else { addLog("Copy blocked in this view", 'err'); toast("Copy was blocked here. Try Download or Share instead."); }
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(csv).then(done, legacy);
+  else legacy();
+}
+
+function saveCSV(rowsOrFn, filename) {
+  try {
+    let csv = csvCache[filename];
+    if (!csv) {
+      addLog("Preparing file: " + filename);
+      csv = buildCSV(typeof rowsOrFn === 'function' ? rowsOrFn() : rowsOrFn);
+      csvCache[filename] = csv;
+    }
+    addLog(`CSV ready: ${filename} (${(csv.length / 1024).toFixed(0)} KB)`);
+
+    if (saveMode === 'copy') { copyText(csv); return; }
+
+    if (saveMode === 'share' && CAN_SHARE_FILES) {
+      // Called straight from the tap, no awaits before it, so iOS keeps the user gesture.
+      const file = new File([csv], filename, { type: "text/csv" });
+      if (navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file] }).then(
+          () => addLog("Shared " + filename, 'ok'),
+          e => {
+            if (e && e.name === 'AbortError') { addLog("Share cancelled"); return; }
+            addLog("Share sheet failed (" + (e && e.name || 'error') + ") — switched to Download", 'warn');
+            setSaveMode('download');
+            toast("The share sheet was blocked here. Switched to Download — tap the button again.", 6000);
+          });
+        return;
+      }
+      addLog("This file can't go through the share sheet — downloading instead", 'warn');
+    }
+    blobDownload(csv, filename);
+  } catch (e) {
+    addLog("Save error: " + e.message, 'err');
+    showError("Saving failed: " + e.message + " — try another option under “Save with”.");
+  }
+}
+// Kept for anything that still calls the v6 name.
+function dlCSV(rows, filename) { saveCSV(rows, filename); }
+
+function setSaveMode(m) {
+  if (m === 'share' && !CAN_SHARE_FILES) m = 'download';
+  saveMode = m;
+  document.querySelectorAll('#saveSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  const note = {
+    share: "Opens the iPhone share sheet: Save to Files, AirDrop, or any app that takes files.",
+    download: IS_IOS ? "Safari saves it to Files › Downloads." : "Saves to your Downloads folder.",
+    copy: "Copies the whole CSV as text, for when saving files is blocked."
+  }[m] + (IN_FRAME && m !== 'copy' ? " This page is inside an embedded frame, so if nothing happens use Copy text, or open the tool's own page." : "");
+  $('saveNote').textContent = note;
+  lsSet({ saveMode: m });
+}
+
+function downloadFull() {
+  if (!enrichedData) { addLog("No data to download", 'err'); return; }
+  addLog("Saving full collection...");
+  saveCSV(enrichedData, "Collection_Ultimate.csv");
+}
+function downloadAI() {
+  if (!enrichedData) { addLog("No data to download", 'err'); return; }
+  addLog("Saving AI deckbuilding CSV (deduped by oracle_id)...");
+  saveCSV(buildAIRows, "Collection_For_Deckbuilding.csv");
+}
+function buildAIRows() {
+  const cols = ["Name","total_qty","available_qty","binders","locked_in",
+    "mana_cost","cmc","colors","color_identity","color_indicator",
+    "type_line","supertypes","card_types","subtypes","power","toughness","loyalty","defense","layout",
+    "keywords","produced_mana","function_tags","scryfall_tags",
+    "clean_oracle_text","back_type_line","back_oracle_text","back_mana_cost","back_power","back_toughness",
+    "related_tokens","meld_parts",
+    "can_be_commander","partner","partner_with","friends_forever","choose_a_background","is_background","doctors_companion","companion",
+    "legal_commander","legal_brawl","legal_pauper_commander","legal_oathbreaker","legal_predh","legal_duel",
+    "legal_standard","legal_modern","legal_pioneer","legal_pauper","legal_legacy","legal_vintage",
+    "edhrec_rank","game_changer","reserved","is_basic_land","Rarity","market_price","oracle_id"];
+  const groups = {};
+  const order = [];
+  enrichedData.forEach(row => {
+    const key = row.oracle_id || ("name:" + row.Name);
+    const qty = parseInt(row.Quantity) || 1;
+    if (!groups[key]) {
+      const o = {};
+      cols.forEach(c => { o[c] = row[c] !== undefined ? row[c] : ""; });
+      o.total_qty = 0; o.available_qty = 0; o._binders = {}; o._locked = {};
+      o.market_price = row.market_price || 0;
+      groups[key] = o; order.push(key);
+    }
+    const g = groups[key];
+    g.total_qty += qty;
+    if (row.available === "true") g.available_qty += qty;
+    const b = row["Binder Name"] || "?";
+    g._binders[b] = (g._binders[b] || 0) + qty;
+    if (row.locked_in) g._locked[row.locked_in] = (g._locked[row.locked_in] || 0) + qty;
+    if ((row.market_price || 0) > 0 && (g.market_price === 0 || row.market_price < g.market_price)) g.market_price = row.market_price;
+  });
+  const out = order.map(k => {
+    const g = groups[k];
+    g.binders = Object.entries(g._binders).map(([b,q]) => `${b} x${q}`).join("; ");
+    g.locked_in = Object.entries(g._locked).map(([b,q]) => `${b} x${q}`).join("; ");
+    delete g._binders; delete g._locked;
+    return g;
+  });
+  addLog(`AI CSV: ${enrichedData.length} printings → ${out.length} unique cards`);
+  return out;
+}
+function downloadFailedList() {
+  if (!failedCards.length) { addLog("No failed cards", 'ok'); return; }
+  saveCSV(failedCards, "Collection_Failed_Cards.csv");
+}
+// v6.1: build both export files right after a run, so a tap on Share opens the sheet
+// immediately (iOS drops the share request if the tap handler takes too long).
+function warmCSVCache() {
+  setTimeout(() => {
+    try {
+      if (!enrichedData) return;
+      if (!csvCache["Collection_For_Deckbuilding.csv"]) csvCache["Collection_For_Deckbuilding.csv"] = buildCSV(buildAIRows());
+      if (!csvCache["Collection_Ultimate.csv"]) csvCache["Collection_Ultimate.csv"] = buildCSV(enrichedData);
+      if (failedCards.length && !csvCache["Collection_Failed_Cards.csv"]) csvCache["Collection_Failed_Cards.csv"] = buildCSV(failedCards);
+      addLog("Export files ready", 'ok');
+    } catch (e) { addLog("Pre-building exports failed (they'll build on tap): " + e.message, 'warn'); }
+  }, 50);
+}
+
+// ─── RENDERING ────────────────────────────────────────────────
+function renderManaCost(cost) {
+  if (!cost) return "";
+  const syms = cost.match(/\{([^}]+)\}/g);
+  if (!syms) return `<span style="opacity:0.5">${cost}</span>`;
+  return syms.map(s => {
+    const sym = s.replace(/[{}]/g, '');
+    const bg = MANA_BG[sym] || "#ddd";
+    const fg = MANA_FG[sym] || "#333";
+    return `<span class="mana-sym" style="background:${bg};color:${fg}">${sym}</span>`;
+  }).join('');
+}
+
+function renderPieChart(data, container) {
+  const keys = ['W','U','B','R','G','C','M'];
+  const total = keys.reduce((s,k) => s + (data[k]||0), 0);
+  if (!total) return;
+
+  let cum = 0;
+  const slices = keys.filter(k => data[k] > 0).map(k => {
+    const val = data[k];
+    const start = cum / total; cum += val;
+    return { key:k, val, start, end: cum/total };
+  });
+
+  function arc(start, end, r=70) {
+    if (end - start >= 0.9999) return `M 0 ${-r} A ${r} ${r} 0 1 1 -0.001 ${-r}`;
+    const s = { x: Math.sin(start*Math.PI*2)*r, y: -Math.cos(start*Math.PI*2)*r };
+    const e = { x: Math.sin(end*Math.PI*2)*r, y: -Math.cos(end*Math.PI*2)*r };
+    const lg = end-start > 0.5 ? 1 : 0;
+    return `M ${s.x} ${s.y} A ${r} ${r} 0 ${lg} 1 ${e.x} ${e.y} L 0 0 Z`;
+  }
+
+  const paths = slices.map(s =>
+    `<path d="${arc(s.start,s.end)}" fill="${PIE_COLORS[s.key]}" stroke="#1a1a2e" stroke-width="2"/>`
+  ).join('');
+
+  const legend = slices.map(s =>
+    `<div class="legend-row"><div class="legend-dot" style="background:${PIE_COLORS[s.key]}"></div>` +
+    `<span class="legend-label">${PIE_LABELS[s.key]}</span>` +
+    `<span class="legend-val">${s.val}</span></div>`
+  ).join('');
+
+  container.innerHTML = `
+    <svg width="160" height="160" viewBox="-85 -85 170 170">
+      ${paths}
+      <circle cx="0" cy="0" r="32" fill="#1a1a2e"/>
+      <text x="0" y="2" text-anchor="middle" fill="#c4a93e" font-size="12" font-weight="bold" font-family="monospace">${total}</text>
+    </svg>
+    <div>${legend}</div>
+  `;
+}
+
+function esc(s) {
+  if (!s) return "";
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function renderResults(data, enrichmentPct, unrecoveredCount) {
+  enrichedData = data;
+  show('resultsPanel');
+  addLog("Rendering results...");
+
+  try {
+    const totalCards = data.reduce((s,r) => s + (parseInt(r.Quantity)||1), 0);
+    const totalValue = data.reduce((s,r) => s + (r.market_price||0) * (parseInt(r.Quantity)||1), 0);
+
+    $('statUnique').textContent = data.length.toLocaleString();
+    $('statTotal').textContent = totalCards.toLocaleString();
+    $('statValue').textContent = '$' + totalValue.toFixed(2);
+    $('statEnrich').textContent = enrichmentPct.toFixed(1) + '%';
+
+    // Color the enrichment stat card based on quality
+    const enrichCard = $('statEnrichCard');
+    enrichCard.classList.remove('success', 'warning');
+    if (enrichmentPct >= 99) enrichCard.classList.add('success');
+    else enrichCard.classList.add('warning');
+
+    // Warn if enrichment imperfect
+    if (unrecoveredCount > 0) {
+      const failedSample = failedCards.slice(0, 10).map(f =>
+        `<div class="fail-row">${esc(f.Name)} (${esc(f["Set code"])}) — ${esc(f["Scryfall ID"].slice(0,8))}...</div>`
+      ).join('');
+      const moreNote = failedCards.length > 10 ? `<div class="fail-row" style="color:#888">...and ${failedCards.length - 10} more</div>` : '';
+      showWarn(
+        `<strong>${unrecoveredCount} card(s) could not be enriched</strong> even after batch, per-card retry, and name-fallback passes. ` +
+        `These rows will have blank Scryfall fields. Click the "Failed Cards" button to download the list for manual review.` +
+        `<div class="failed-list">${failedSample}${moreNote}</div>`
+      );
+      $('btnFailedList').style.display = '';
+    }
+
+    // Color distribution
+    try {
+      const cd = { W:0,U:0,B:0,R:0,G:0,C:0,M:0 };
+      data.forEach(r => {
+        const ci = r.color_identity || "";
+        if (ci.length === 0) cd.C++;
+        else if (ci.length > 1) cd.M++;
+        else if (cd[ci] !== undefined) cd[ci]++;
+      });
+      renderPieChart(cd, $('colorPie'));
+    } catch(e) { addLog("Chart error (colors): " + e.message, 'err'); }
+
+    // Rarity
+    try {
+      const rar = {};
+      data.forEach(r => {
+        const k = (r.Rarity||"unknown").toLowerCase();
+        rar[k] = (rar[k]||0) + (parseInt(r.Quantity)||1);
+      });
+      $('rarityList').innerHTML = Object.entries(rar).sort((a,b)=>b[1]-a[1]).map(([r,c]) =>
+        `<div class="rarity-row"><div class="rarity-dot" style="background:${RARITY_COL[r]||'#555'}"></div>` +
+        `<span class="rarity-label">${esc(r)}</span><span class="rarity-count">${c}</span></div>`
+      ).join('');
+    } catch(e) { addLog("Chart error (rarity): " + e.message, 'err'); }
+
+    // Top cards
+    try {
+      const top = [...data].sort((a,b) => (b.market_price||0) - (a.market_price||0)).slice(0, 15);
+      $('topCardsList').innerHTML = top.map((c,i) => {
+        const isFoil = String(c.Foil||"").toLowerCase().includes("foil") &&
+          !String(c.Foil||"").toLowerCase().includes("normal");
+        return `<div class="card-row">
+          <span class="card-rank">${i+1}.</span>
+          <div class="card-info">
+            <span class="card-name">${esc(c.Name)}</span>${isFoil ? '<span class="card-foil">&#10022; FOIL</span>' : ''}
+            <div class="card-set">${esc(c['Set name'])}</div>
+          </div>
+          <span class="card-mana">${renderManaCost(c.mana_cost)}</span>
+          <span class="card-rarity" style="color:${RARITY_COL[(c.Rarity||"").toLowerCase()]||'#666'}">${esc(c.Rarity)||"\u2014"}</span>
+          <span class="card-price">$${(c.market_price||0).toFixed(2)}</span>
+        </div>`;
+      }).join('');
+    } catch(e) { addLog("Chart error (top cards): " + e.message, 'err'); }
+
+    // Formats
+    try {
+      const fmts = {};
+      ["commander","brawl","pauper_commander","oathbreaker","predh","duel",
+       "standard","modern","pioneer","pauper","legacy","vintage"].forEach(f => {
+        fmts[f] = data.filter(r => r[`legal_${f}`] === "legal").length;
+      });
+      $('formatsList').innerHTML = Object.entries(fmts).sort((a,b)=>b[1]-a[1]).map(([f,c]) => {
+        const pct = (c / data.length) * 100;
+        return `<div class="bar-row"><div class="bar-header"><span class="bar-label">${esc(f)}</span>` +
+          `<span class="bar-value">${c} (${pct.toFixed(0)}%)</span></div>` +
+          `<div class="bar-track"><div class="bar-fill gold" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    } catch(e) { addLog("Chart error (formats): " + e.message, 'err'); }
+
+    // Types
+    try {
+      const types = {};
+      data.forEach(r => {
+        const tl = (r.type_line||"").toLowerCase();
+        let mt = "Other";
+        if (tl.includes("creature")) mt="Creature";
+        else if (tl.includes("instant")) mt="Instant";
+        else if (tl.includes("sorcery")) mt="Sorcery";
+        else if (tl.includes("enchantment")) mt="Enchantment";
+        else if (tl.includes("artifact")) mt="Artifact";
+        else if (tl.includes("planeswalker")) mt="Planeswalker";
+        else if (tl.includes("land")) mt="Land";
+        else if (tl.includes("battle")) mt="Battle";
+        types[mt] = (types[mt]||0) + (parseInt(r.Quantity)||1);
+      });
+      $('typesList').innerHTML = Object.entries(types).sort((a,b)=>b[1]-a[1]).map(([t,c]) => {
+        const pct = (c / totalCards) * 100;
+        return `<div class="bar-row"><div class="bar-header"><span class="bar-label">${esc(t)}</span>` +
+          `<span class="bar-value">${c} (${pct.toFixed(1)}%)</span></div>` +
+          `<div class="bar-track"><div class="bar-fill blue" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+    } catch(e) { addLog("Chart error (types): " + e.message, 'err'); }
+
+    addLog("Render complete!", 'ok');
+    warmCSVCache();
+  } catch(e) {
+    addLog("Render error: " + e.message, 'err');
+  }
+}
+
+// ─── v6.1: KEEP THE SCREEN ON DURING A RUN ─────────────────────
+let wakeLock = null, running = false;
+async function holdWake() {
+  try { if (running && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } }
+  catch (e) { /* not supported or refused — the on-screen note covers it */ }
+}
+function releaseWake() { try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; }
+document.addEventListener('visibilitychange', () => {
+  if (!running) return;
+  if (document.visibilityState === 'hidden') addLog("Page left the screen — requests may pause; they retry automatically", 'warn');
+  else { addLog("Back on screen — continuing"); holdWake(); }
+});
+
+// ─── MAIN PROCESS ─────────────────────────────────────────────
+async function processFile(file) {
+  running = true; holdWake();
+  try { return await processFileInner(file); }
+  finally { running = false; releaseWake(); }
+}
+async function processFileInner(file) {
+  clearError();
+  $('logBox').innerHTML = '';
+  hide('resultsPanel');
+  show('progressPanel');
+  show('logPanel');
+  logVisible = true;
+  $('logBox').style.display = '';
+  failedCards = [];
+  Object.keys(csvCache).forEach(k => delete csvCache[k]);
+  lsSet({ freeBinders: $('freeBinders').value, tagger: $('optTagger').checked });
+  $('stayNote').style.display = IS_TOUCH ? 'block' : 'none';
+  if ($('optionsRow')) hide('optionsRow');
+
+  addLog(`Reading: ${file.name} (${(file.size/1024).toFixed(1)} KB)`);
+  $('stageLabel').textContent = 'Parsing CSV...';
+  $('dotLoader').style.display = '';
+  $('progressFill').style.width = '0%';
+  $('batchStat').textContent = ''; $('cardStat').textContent = ''; $('pctStat').textContent = '';
+
+  try {
+    let text;
+    try { text = await readFile(file); addLog("File read OK", 'ok'); }
+    catch (e) { showError("Cannot read file: " + e.message); hide('progressPanel'); return; }
+
+    addLog("Parsing CSV...");
+    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    if (parsed.errors.length) addLog(`Parse warnings: ${parsed.errors.length}`, 'warn');
+    if (!parsed.data.length) { showError("CSV is empty."); hide('progressPanel'); return; }
+
+    addLog(`${parsed.data.length} rows | First columns: ${parsed.meta.fields.slice(0,5).join(", ")}...`);
+    if (!parsed.meta.fields.includes("Scryfall ID")) {
+      showError("Missing 'Scryfall ID' column. Is this a ManaBox export?");
+      hide('progressPanel'); return;
+    }
+
+    const ids = parsed.data.map(r => r["Scryfall ID"]).filter(Boolean);
+    const unique = [...new Set(ids)];
+    addLog(`${ids.length} rows with IDs, ${unique.length} unique`);
+    if (!unique.length) { showError("No Scryfall IDs found."); hide('progressPanel'); return; }
+
+    // Batch fetch (sequential fallback for anything the batch misses)
+    $('stageLabel').textContent = 'Fetching from Scryfall (batch mode)...';
+    $('dotLoader').style.display = 'none';
+
+    const { results: scryfallData, unrecoverable, rowsById } = await fetchScryfall(parsed.data);
+    const fetchedCount = Object.keys(scryfallData).length;
+
+    if (fetchedCount === 0) {
+      showError("Scryfall returned no data. Check your internet connection and try again.");
+      hide('progressPanel'); return;
+    }
+
+    // Enrich
+    $('stageLabel').textContent = 'Enriching data...';
+    $('dotLoader').style.display = '';
+    $('progressFill').style.width = '100%';
+    addLog("Merging enrichment into rows...");
+
+    let enrichedCount = 0;
+    let blankCount = 0;
+    const freeSet = freeBinderSet();
+    const enriched = parsed.data.map(row => {
+      const sid = row["Scryfall ID"];
+      const card = sid ? scryfallData[sid] : null;
+      const extracted = extractCard(card, row.Foil);
+      const avail = availabilityFor(row, freeSet);
+      if (extracted) {
+        enrichedCount++;
+        return { ...row, ...avail, ...extracted };
+      } else {
+        blankCount++;
+        failedCards.push({
+          Name: row.Name || "",
+          "Set code": row["Set code"] || "",
+          "Set name": row["Set name"] || "",
+          "Scryfall ID": sid || "",
+          Quantity: row.Quantity || 1
+        });
+        // Return row without overwriting existing non-blank fields with blanks
+        return { ...row };
+      }
+    });
+
+    const pct = (enrichedCount / enriched.length) * 100;
+    addLog(`Enrichment: ${enrichedCount}/${enriched.length} rows (${pct.toFixed(1)}%)`,
+      pct >= 99 ? 'ok' : 'warn');
+    if (blankCount > 0) {
+      addLog(`${blankCount} row(s) could not be enriched — see warning panel for list`, 'warn');
+    }
+
+    if ($('optTagger') && $('optTagger').checked) {
+      addLog("Tagger deep pass: Scryfall oracle tags...");
+      // v6.1: v6 hid the progress panel here, so this ~1 min pass looked frozen.
+      $('dotLoader').style.display = 'none';
+      $('batchStat').textContent = ''; $('cardStat').textContent = '';
+      $('progressFill').style.width = '0%'; $('pctStat').textContent = '0%';
+      await taggerPass(enriched, (msg, done, total) => {
+        $('stageLabel').textContent = msg;
+        if (total) { const p = (done / total) * 100; $('progressFill').style.width = p + '%'; $('pctStat').textContent = p.toFixed(0) + '%'; }
+      });
+    }
+    hide('progressPanel');
+    renderResults(enriched, pct, blankCount);
+
+  } catch (e) {
+    addLog("FATAL: " + e.message, 'err');
+    showError("Unexpected error: " + e.message);
+    hide('progressPanel');
+  }
+}
+
+function resetApp() {
+  enrichedData = null;
+  failedCards = [];
+  hide('resultsPanel'); hide('errorBox'); hide('warnBox'); hide('progressPanel'); hide('logPanel');
+  $('logBox').innerHTML = '';
+  $('dropZone').style.display = '';
+  if ($('optionsRow')) show('optionsRow');
+  $('fileInput').value = '';
+  $('btnFailedList').style.display = 'none';
+  Object.keys(csvCache).forEach(k => delete csvCache[k]);
+  window.scrollTo(0, 0);
+}
+
+// ─── v6.1: INIT (touch wording, save method, remembered options) ─
+(function init() {
+  if (IS_TOUCH) {
+    $('dzTitle').textContent = 'Choose your ManaBox CSV';
+    $('dzSub').textContent = 'Export it from ManaBox and save it to Files first';
+    $('dzBtn').style.display = 'inline-block';
+  }
+  if (!CAN_SHARE_FILES) $('segShare').style.display = 'none';
+  const s = lsGet();
+  if (typeof s.freeBinders === 'string') $('freeBinders').value = s.freeBinders;
+  if (typeof s.tagger === 'boolean') $('optTagger').checked = s.tagger;
+  setSaveMode(s.saveMode || (CAN_SHARE_FILES && IS_TOUCH ? 'share' : 'download'));
+  $('saveSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSaveMode(b.dataset.mode); });
+  if (window.Papa && window.Papa._builtin) console.log('PapaParse CDN unavailable — using built-in CSV parser');
+})();
+
+// ─── EVENT LISTENERS ──────────────────────────────────────────
+const dz = $('dropZone');
+const fi = $('fileInput');
+
+dz.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('dragover'); });
+dz.addEventListener('dragleave', e => { e.preventDefault(); dz.classList.remove('dragover'); });
+dz.addEventListener('drop', e => {
+  e.preventDefault(); e.stopPropagation(); dz.classList.remove('dragover');
+  const file = e.dataTransfer?.files?.[0];
+  if (file && (file.name.endsWith('.csv') || file.type.includes('csv'))) {
+    dz.style.display = 'none';
+    processFile(file);
+  } else {
+    showError("Please drop a .csv file");
+  }
+});
+// v6.1: the drop zone is now a <label for="fileInput">, so a tap opens the picker natively.
+// (v6's dz.click → fi.click() on a display:none input is the pattern iOS Safari ignores.)
+fi.addEventListener('change', e => {
+  const file = e.target.files?.[0];
+  if (file) { dz.style.display = 'none'; processFile(file); }
+});
+</script>
+</body>
+</html>
